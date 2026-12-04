@@ -254,6 +254,14 @@ void setThreshold(long value) {
   printInfo();
 }
 
+// A trial must start dark. Otherwise the first sensor read crosses the threshold and the trial
+// records a latency near zero.
+void printNotDarkError(uint32_t trial) {
+  Serial.print("error,The sensor wasn't dark before trial ");
+  Serial.print(trial);
+  Serial.println(". Make sure the flash ends and no other light reaches the sensor.");
+}
+
 void printTrialRow(uint32_t trial, uint64_t press_us, uint64_t submit_us, uint64_t detect_us) {
   Serial.print(trial);
   Serial.print(',');
@@ -275,14 +283,14 @@ void runTrials(long count) {
     Serial.println("error,Not calibrated. Send k to calibrate, or h N to set a threshold.");
     return;
   }
-  if (!waitForDark(threshold)) {
-    Serial.println("error,The sensor isn't dark. Make sure the screen is dark, then try again.");
-    return;
-  }
 
   Serial.println("trial,press_us,submit_us,detect_us,timeout");
   for (uint32_t trial = 1; trial <= static_cast<uint32_t>(count); ++trial) {
     if (waitOrStop(randomWaitMs(kTrialMinWaitMs, kTrialMaxWaitMs))) break;
+    if (!waitForDark(threshold)) {
+      printNotDarkError(trial);
+      return;
+    }
 
     uint64_t submit_us = 0;
     uint64_t detect_us = 0;
@@ -311,13 +319,7 @@ void runTrials(long count) {
       printKeyStuckError();
       return;
     }
-    const bool dark = waitForDark(threshold);
     printTrialRow(trial, press_us, submit_us, detect_us);
-    if (!dark) {
-      Serial.print("warning,The sensor stayed bright after trial ");
-      Serial.print(trial);
-      Serial.println(". Check that the flash ends.");
-    }
     if (stop) break;
   }
   Serial.println("# Done.");
@@ -344,14 +346,14 @@ void runSelfTest(long count) {
   Serial.print(',');
   Serial.println(test_threshold);
   warnIfLowContrast(dark.max, lit.max);
-  if (!waitForDark(test_threshold)) {
-    Serial.println("error,The sensor isn't dark. Point it at the self-test LED and shade it.");
-    return;
-  }
 
   Serial.println("trial,press_us,submit_us,detect_us,timeout");
   for (uint32_t trial = 1; trial <= static_cast<uint32_t>(count); ++trial) {
     if (waitOrStop(randomWaitMs(50, 150))) break;
+    if (!waitForDark(test_threshold)) {
+      printNotDarkError(trial);
+      return;
+    }
 
     uint64_t detect_us = 0;
     const uint64_t press_us = time_us_64();
@@ -363,7 +365,6 @@ void runSelfTest(long count) {
       }
     }
     digitalWrite(kSelfTestLedPin, LOW);
-    waitForDark(test_threshold);
     printTrialRow(trial, press_us, 0, detect_us);
   }
   Serial.println("# Done.");
