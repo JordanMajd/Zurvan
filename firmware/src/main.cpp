@@ -244,7 +244,9 @@ void runCheck() {
     Serial.print(',');
     Serial.println(stats.mean());
     flushOutput();
-    if (stop_requested) return;
+    // Also stop when the terminal closes. Otherwise the board keeps streaming and ignores every
+    // command after the next connection until it receives x.
+    if (stop_requested || !Serial) return;
   }
 }
 
