@@ -1,2 +1,4 @@
 # Store text files with LF line endings in the repository and the working tree.
 * text=auto eol=lf
+# Windows batch files need CRLF line endings to run reliably.
+*.cmd text eol=crlf
