@@ -95,14 +95,19 @@ void printInfo() {
 
 uint16_t readSensor() { return adc_read(); }
 
-bool sendKey(bool down) {
+// Queues a key report. If `sent_us` isn't null, stores the time the report was queued: after the
+// HID endpoint became ready, so that waiting for the endpoint isn't counted as latency.
+bool sendKey(bool down, uint64_t *sent_us = nullptr) {
   uint8_t keycodes[6] = {0};
   if (down) keycodes[0] = kTriggerKey;
   const uint64_t start = time_us_64();
   while (!usb_hid.ready()) {
     if (time_us_64() - start > kKeyReadyTimeoutUs) return false;
   }
-  return usb_hid.keyboardReport(0, 0, keycodes);
+  const uint64_t queued_us = time_us_64();
+  if (!usb_hid.keyboardReport(0, 0, keycodes)) return false;
+  if (sent_us != nullptr) *sent_us = queued_us;
+  return true;
 }
 
 // Reads any pending serial bytes. Returns true if the stop byte arrived. If `submit_us` is not
@@ -267,9 +272,9 @@ void runTrials(long count) {
     uint64_t detect_us = 0;
     bool stop = false;
 
+    uint64_t press_us = 0;
     digitalWrite(kIndicatorLedPin, HIGH);
-    const uint64_t press_us = time_us_64();
-    if (!sendKey(true)) {
+    if (!sendKey(true, &press_us)) {
       digitalWrite(kIndicatorLedPin, LOW);
       Serial.println("error,The key press didn't send. Check the USB connection.");
       return;
