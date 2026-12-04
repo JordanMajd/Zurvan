@@ -189,14 +189,15 @@ uint16_t midpoint(uint16_t dark_max, uint16_t flash_peak) {
   return dark_max + (flash_peak > dark_max ? (flash_peak - dark_max) / 2 : 0);
 }
 
-void warnIfLowContrast(uint16_t dark_max, uint16_t flash_peak) {
-  const uint16_t contrast = flash_peak > dark_max ? flash_peak - dark_max : 0;
-  if (contrast >= kMinContrast) return;
-  Serial.print("warning,The flash is only ");
+uint16_t contrastOf(uint16_t dark_max, uint16_t flash_peak) {
+  return flash_peak > dark_max ? flash_peak - dark_max : 0;
+}
+
+void printLowContrastError(uint16_t contrast, const char *next_step) {
+  Serial.print("error,The flash was only ");
   Serial.print(contrast);
-  Serial.println(
-      " counts above dark. Move the sensor closer to the lens, block more light, or use a "
-      "larger resistor.");
+  Serial.print(" counts above dark, too little to detect reliably. ");
+  Serial.println(next_step);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -231,8 +232,9 @@ void runCalibrate() {
     return;
   }
 
-  threshold = midpoint(dark.max, flash.max);
-  if (threshold == 0) threshold = 1;
+  // A failed calibration keeps the previous threshold, so it can't replace a good one.
+  const uint16_t contrast = contrastOf(dark.max, flash.max);
+  if (contrast >= kMinContrast) threshold = midpoint(dark.max, flash.max);
   Serial.println("cal,dark_mean,dark_max,flash_peak,threshold");
   Serial.print("cal,");
   Serial.print(dark.mean());
@@ -242,7 +244,11 @@ void runCalibrate() {
   Serial.print(flash.max);
   Serial.print(',');
   Serial.println(threshold);
-  warnIfLowContrast(dark.max, flash.max);
+  if (contrast < kMinContrast) {
+    printLowContrastError(contrast,
+                          "The threshold didn't change. Check that the test app flashed, then "
+                          "move the sensor closer to the lens or block more light.");
+  }
 }
 
 void setThreshold(long value) {
@@ -345,7 +351,11 @@ void runSelfTest(long count) {
   Serial.print(lit.max);
   Serial.print(',');
   Serial.println(test_threshold);
-  warnIfLowContrast(dark.max, lit.max);
+  const uint16_t contrast = contrastOf(dark.max, lit.max);
+  if (contrast < kMinContrast) {
+    printLowContrastError(contrast, "Check that the self-test LED on GP15 faces the sensor.");
+    return;
+  }
 
   Serial.println("trial,press_us,submit_us,detect_us,timeout");
   for (uint32_t trial = 1; trial <= static_cast<uint32_t>(count); ++trial) {
