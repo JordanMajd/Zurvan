@@ -155,6 +155,90 @@ trial,press_us,submit_us,detect_us,timeout
 Other lines start with their type: `check`, `cal`, `selftest`, `pong`, `info`, `warning`, or
 `error`. Lines that start with `#` are messages for people.
 
+## Tools
+
+The `tools` folder has scripts that talk to the board over its serial port. Run them from the
+repository root. They use `COM7` by default. To use a different port, add `--port COMn`, where
+`n` is the port number from Device Manager.
+
+The sensor scripts append a summary of each recording to `runs/sensor-checks.csv`, so that you
+can compare conditions later. To use a different file, add `--log PATH`. Git ignores the `runs`
+folder.
+
+### Record the sensor for one condition
+
+Use `sense` to compare sensor readings between conditions, such as covered and lit:
+
+1. Set up the condition, for example, cover the sensor completely. Keep your hands away from the
+   wires, because touching them adds electrical noise to the readings.
+1. Record the condition and give it a label:
+
+   ```shell
+   tools\sense.cmd covered
+   ```
+
+   `tools\sense.cmd` runs `uv run python tools/sense.py`, and works from any folder. To record
+   for longer than the default 5 seconds, add the number of seconds after the label, for example
+   `tools\sense.cmd covered 10`.
+
+The script prints one summary line:
+
+```
+covered: mean 370.0, peak 398 (highest 403), low 114 (lowest 94), 499 windows
+```
+
+Each window is 20 ms of readings, in ADC counts. `peak` and `low` are the medians of each
+window's highest and lowest readings. Detection uses the peak, so compare peaks between
+conditions.
+
+### Check the sensor against the headset display
+
+`display_check.py` fills the headset with solid black, then solid white, and repeats. It records
+the sensor during each color and reports whether the difference is large enough for the firmware
+to detect a flash. Because the colors fill the whole view, the result doesn't depend on where the
+headset faces.
+
+1. Connect the headset to the PC through Virtual Desktop or Meta Link. The script uses the
+   active OpenXR runtime.
+1. Cover the headset's proximity sensor, between the lenses, so that the display stays on.
+1. Place the light sensor against the center of the left lens.
+1. Run the check:
+
+   ```shell
+   uv run python tools/display_check.py
+   ```
+
+The script shows each color for 3 seconds, three times, and ignores the first second after
+each change while the display catches up. It prints a row for each color shown, then a summary
+for black and for white, and ends with a verdict in this form:
+
+```
+White peak is N counts above black: enough (the firmware needs at least 20).
+```
+
+`N` is the white peak median minus the black peak median. If `N` is less than 20, the verdict
+says `not enough`.
+
+To change the timing, use `--cycles`, `--seconds`, and `--settle`. For details, run the script
+with `--help`.
+
+### Test the firmware
+
+`firmware_test.py` checks the firmware on a connected board, without the test app or a lit
+sensor. It stands in for the test app by watching for the F13 key and sending the `S` byte.
+
+1. Close any other program that uses the board's serial port.
+1. Cover the sensor or keep it dark, and don't press F13 during the test.
+1. Run the test:
+
+   ```shell
+   uv run python tools/firmware_test.py
+   ```
+
+The script prints `PASS` or `FAIL` for each check and ends with `All checks passed.` if
+everything passed. It restores the board's detection threshold afterward. If the threshold was
+never set, the script leaves it at 4095, so calibrate with `k` before you run trials.
+
 ## License
 
 Zurvan is licensed under the GNU General Public License v3.0 or later. For details, see
