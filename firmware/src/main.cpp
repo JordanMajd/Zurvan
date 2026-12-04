@@ -15,6 +15,7 @@
 #include <Adafruit_TinyUSB.h>
 #include <Arduino.h>
 #include <hardware/adc.h>
+#include <hardware/sync.h>
 #include <hardware/timer.h>
 
 namespace {
@@ -51,8 +52,19 @@ constexpr uint16_t kAdcMax = 4095;
 uint8_t const kHidReportDescriptor[] = {TUD_HID_REPORT_DESC_KEYBOARD()};
 Adafruit_USBD_HID usb_hid;
 
-// Time of the most recent serial data from the PC. Written in the USB interrupt.
-volatile uint64_t last_rx_us = 0;
+// Serial input. The USB receive callback (tud_cdc_rx_cb, at the end of this file) drains every
+// byte from TinyUSB as soon as it arrives, so each byte is timed by its own USB transfer. Submit
+// and stop bytes become flags; all other bytes go to a ring buffer for the command parser.
+constexpr size_t kInputBufferSize = 64;
+volatile uint8_t input_buffer[kInputBufferSize];
+volatile size_t input_head = 0;  // Written only by the callback.
+volatile size_t input_tail = 0;  // Written only by the main loop.
+
+volatile bool stop_requested = false;
+volatile bool submit_armed = false;  // Set by the main loop while a trial waits for `S`.
+volatile bool submit_seen = false;   // Set by the callback after it writes submit_arrival_us.
+volatile uint64_t submit_arrival_us = 0;
+volatile uint64_t last_rx_us = 0;  // Arrival time of the most recent transfer, for ping.
 
 uint16_t threshold = 0;  // 0 means not calibrated.
 
@@ -123,20 +135,36 @@ void printKeyStuckError() {
   Serial.println("error,The key release didn't send, so F13 may be held down. Reconnect the Pico.");
 }
 
-// Reads any pending serial bytes. Returns true if the stop byte arrived. If `submit_us` is not
-// null and still 0, records the arrival time of the first submit byte.
-bool pollSerial(uint64_t *submit_us) {
-  bool stop = false;
-  while (Serial.available() > 0) {
-    const int c = Serial.read();
-    if (c == kStopByte) {
-      stop = true;
-    } else if (c == kSubmitByte && submit_us != nullptr && *submit_us == 0) {
-      *submit_us = last_rx_us;
-    }
-  }
-  return stop;
+// The RP2040 reads a 64-bit value as two 32-bit halves. Disable interrupts so that the USB
+// callback can't change the value between the two reads.
+uint64_t readAtomic(const volatile uint64_t &value) {
+  const uint32_t saved = save_and_disable_interrupts();
+  const uint64_t copy = value;
+  restore_interrupts(saved);
+  return copy;
 }
+
+int readInputByte() {
+  if (input_tail == input_head) return -1;
+  const uint8_t c = input_buffer[input_tail];
+  input_tail = (input_tail + 1) % kInputBufferSize;
+  return c;
+}
+
+// Starts accepting a submit byte for the trial that's about to begin.
+void armSubmit() {
+  const uint32_t saved = save_and_disable_interrupts();
+  submit_seen = false;
+  submit_arrival_us = 0;
+  submit_armed = true;
+  restore_interrupts(saved);
+}
+
+void disarmSubmit() { submit_armed = false; }
+
+// Sends buffered output to the PC. TinyUSB holds back partial packets until a flush, and the
+// core flushes only between calls to loop(). Call this outside timed sections only.
+void flushOutput() { yield(); }
 
 // Waits until the sensor stays below `limit` for kDarkHoldUs. Returns false on timeout.
 bool waitForDark(uint16_t limit) {
@@ -176,11 +204,11 @@ uint32_t randomWaitMs(uint32_t min_ms, uint32_t max_ms) {
   return min_ms + rp2040.hwrand32() % (max_ms - min_ms + 1);
 }
 
-// Waits for `ms`, reading serial so that a stop request isn't missed. Returns true if stopped.
+// Waits for `ms`. Returns true early if a stop byte arrives.
 bool waitOrStop(uint32_t ms) {
   const uint64_t end = time_us_64() + static_cast<uint64_t>(ms) * 1000;
   while (time_us_64() < end) {
-    if (pollSerial(nullptr)) return true;
+    if (stop_requested) return true;
   }
   return false;
 }
@@ -206,6 +234,7 @@ void printLowContrastError(uint16_t contrast, const char *next_step) {
 void runCheck() {
   Serial.println("# Live sensor readings every 20 ms. Send x to stop.");
   Serial.println("check,min,max,mean");
+  stop_requested = false;
   while (true) {
     const SensorStats stats = sampleFor(kCheckWindowUs);
     Serial.print("check,");
@@ -214,12 +243,14 @@ void runCheck() {
     Serial.print(stats.max);
     Serial.print(',');
     Serial.println(stats.mean());
-    if (pollSerial(nullptr)) return;
+    flushOutput();
+    if (stop_requested) return;
   }
 }
 
 void runCalibrate() {
   Serial.println("# Measuring dark for 1 second. Keep the headset still.");
+  flushOutput();
   const SensorStats dark = sampleFor(kCalibrateDarkUs);
 
   if (!sendKey(true)) {
@@ -278,6 +309,7 @@ void printTrialRow(uint32_t trial, uint64_t press_us, uint64_t submit_us, uint64
   if (detect_us != 0) printU64(detect_us);
   Serial.print(',');
   Serial.println(detect_us == 0 ? 1 : 0);
+  flushOutput();
 }
 
 void runTrials(long count) {
@@ -291,6 +323,8 @@ void runTrials(long count) {
   }
 
   Serial.println("trial,press_us,submit_us,detect_us,timeout");
+  flushOutput();
+  stop_requested = false;
   for (uint32_t trial = 1; trial <= static_cast<uint32_t>(count); ++trial) {
     if (waitOrStop(randomWaitMs(kTrialMinWaitMs, kTrialMaxWaitMs))) break;
     if (!waitForDark(threshold)) {
@@ -300,24 +334,27 @@ void runTrials(long count) {
 
     uint64_t submit_us = 0;
     uint64_t detect_us = 0;
-    bool stop = false;
 
     uint64_t press_us = 0;
+    armSubmit();
     digitalWrite(kIndicatorLedPin, HIGH);
     if (!sendKey(true, &press_us)) {
+      disarmSubmit();
       digitalWrite(kIndicatorLedPin, LOW);
       Serial.println("error,The key press didn't send. Check the USB connection.");
       return;
     }
 
-    // Timed section: no serial output until the row is printed.
+    // Timed section: no serial output until the row is printed. The callback stops writing
+    // submit_arrival_us once submit_seen is set, so it's safe to read without disabling interrupts.
     while (true) {
       const uint64_t now = time_us_64();
       if (detect_us == 0 && readSensor() >= threshold) detect_us = now;
-      stop |= pollSerial(&submit_us);
+      if (submit_us == 0 && submit_seen) submit_us = submit_arrival_us;
       if (detect_us != 0 && (submit_us != 0 || now - detect_us >= kSubmitGraceUs)) break;
       if (now - press_us >= kTrialTimeoutUs) break;
     }
+    disarmSubmit();
 
     const bool released = releaseKey();
     digitalWrite(kIndicatorLedPin, LOW);
@@ -326,7 +363,7 @@ void runTrials(long count) {
       return;
     }
     printTrialRow(trial, press_us, submit_us, detect_us);
-    if (stop) break;
+    if (stop_requested) break;
   }
   Serial.println("# Done.");
 }
@@ -358,6 +395,8 @@ void runSelfTest(long count) {
   }
 
   Serial.println("trial,press_us,submit_us,detect_us,timeout");
+  flushOutput();
+  stop_requested = false;
   for (uint32_t trial = 1; trial <= static_cast<uint32_t>(count); ++trial) {
     if (waitOrStop(randomWaitMs(50, 150))) break;
     if (!waitForDark(test_threshold)) {
@@ -381,7 +420,7 @@ void runSelfTest(long count) {
 }
 
 void runPing() {
-  const uint64_t rx_us = last_rx_us;
+  const uint64_t rx_us = readAtomic(last_rx_us);
   const uint64_t tx_us = time_us_64();
   Serial.print("pong,");
   printU64(rx_us);
@@ -409,15 +448,13 @@ void handleCommand(const char *line) {
   }
 }
 
-// Collects characters into a line and runs it as a command when the line ends. Submit and stop
-// bytes that arrive between runs have no line ending, so they're dropped here instead of being
-// glued to the front of the next command.
+// Collects characters into a line and runs it as a command when the line ends. The receive
+// callback has already removed submit and stop bytes, which have no line ending.
 void readCommands() {
   static char line[32];
   static size_t length = 0;
-  while (Serial.available() > 0) {
-    const int c = Serial.read();
-    if (c == kSubmitByte || c == kStopByte) continue;
+  int c;
+  while ((c = readInputByte()) >= 0) {
     if (c == '\r' || c == '\n') {
       line[length] = '\0';
       length = 0;
@@ -430,12 +467,34 @@ void readCommands() {
 
 }  // namespace
 
-// Called by TinyUSB in the USB interrupt when serial data arrives from the PC. Recording the time
-// here, instead of when the main loop reads the byte, keeps the submit timestamp independent of
-// what the loop is doing.
+// Called by TinyUSB when serial data arrives from the PC. It usually runs in the USB task
+// interrupt. It can also run in the main loop when the loop calls yield(), which happens only
+// outside timed sections. It drains all received bytes and timestamps them with the time of this
+// transfer, so a later transfer can't change the time recorded for an earlier submit byte.
 extern "C" void tud_cdc_rx_cb(uint8_t itf) {
-  (void)itf;
-  last_rx_us = time_us_64();
+  const uint64_t now = time_us_64();
+  last_rx_us = now;
+  uint8_t chunk[64];
+  uint32_t count;
+  while ((count = tud_cdc_n_read(itf, chunk, sizeof(chunk))) > 0) {
+    for (uint32_t i = 0; i < count; ++i) {
+      const uint8_t c = chunk[i];
+      if (c == kSubmitByte) {
+        if (submit_armed && !submit_seen) {
+          submit_arrival_us = now;
+          submit_seen = true;
+        }
+      } else if (c == kStopByte) {
+        stop_requested = true;
+      } else {
+        const size_t next = (input_head + 1) % kInputBufferSize;
+        if (next != input_tail) {  // Drop the byte if the buffer is full.
+          input_buffer[input_head] = c;
+          input_head = next;
+        }
+      }
+    }
+  }
 }
 
 void setup() {
