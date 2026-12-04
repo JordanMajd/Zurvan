@@ -1,0 +1,32 @@
+[project]
+name = "zurvan"
+version = "0.1.0"
+description = "Measure and compare Meta Quest 3 display latency across PC connection setups"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+# No installable package yet. Switch this to true when the Python tools get a package.
+package = false
+# Install every dependency group by default, so `uv sync` and `uv run` set up all tools.
+default-groups = "all"
+
+[dependency-groups]
+firmware = [
+    "platformio>=6.2.0",
+]
+host = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pyserial>=3.5",
+]
+testapp = [
+    "glfw>=2.11.0",
+    "numpy>=2.5.5",
+    "pyopengl>=3.1.10",
+    # 1.1.6302 and 1.1.6501 ship XrApiLayer_python.dll built against the debug C runtime
+    # (VCRUNTIME140D.dll), so `import xr` fails without Visual Studio. Unpin once a fixed
+    # release is out.
+    "pyopenxr==1.1.6301",
+]
