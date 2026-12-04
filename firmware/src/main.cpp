@@ -110,6 +110,19 @@ bool sendKey(bool down, uint64_t *sent_us = nullptr) {
   return true;
 }
 
+// Releases the key, retrying so that a busy endpoint doesn't leave F13 held down on the PC. A held
+// key auto-repeats, and the next press wouldn't register as a new key-down.
+bool releaseKey() {
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (sendKey(false)) return true;
+  }
+  return false;
+}
+
+void printKeyStuckError() {
+  Serial.println("error,The key release didn't send, so F13 may be held down. Reconnect the Pico.");
+}
+
 // Reads any pending serial bytes. Returns true if the stop byte arrived. If `submit_us` is not
 // null and still 0, records the arrival time of the first submit byte.
 bool pollSerial(uint64_t *submit_us) {
@@ -213,7 +226,10 @@ void runCalibrate() {
     return;
   }
   const SensorStats flash = sampleFor(kCalibrateFlashUs);
-  sendKey(false);
+  if (!releaseKey()) {
+    printKeyStuckError();
+    return;
+  }
 
   threshold = midpoint(dark.max, flash.max);
   if (threshold == 0) threshold = 1;
@@ -289,8 +305,12 @@ void runTrials(long count) {
       if (now - press_us >= kTrialTimeoutUs) break;
     }
 
-    sendKey(false);
+    const bool released = releaseKey();
     digitalWrite(kIndicatorLedPin, LOW);
+    if (!released) {
+      printKeyStuckError();
+      return;
+    }
     const bool dark = waitForDark(threshold);
     printTrialRow(trial, press_us, submit_us, detect_us);
     if (!dark) {
