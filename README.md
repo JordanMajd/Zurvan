@@ -111,15 +111,29 @@ Connect to the Pico's COM port with any serial terminal. Send one command per li
 |---|---|
 | `?` | List the commands. |
 | `i` | Show the firmware version and the current threshold. |
-| `c` | Show sensor readings every 20 ms: minimum, maximum, and mean ADC counts. Send `x` to stop. |
-| `k` | Calibrate. Measures the dark level for 1 second, presses F13, and measures the flash. Sets the threshold halfway between the dark peak and the flash peak. |
+| `c` | Show sensor readings every 20 ms: minimum, maximum, and mean ADC counts. Send `x` or close the port to stop. |
+| `k` | Calibrate. Measures the dark level for 1 second, presses F13, and measures the flash. Sets the threshold halfway between the dark peak and the flash peak. If the flash is less than 20 counts above the dark peak, reports an error and keeps the previous threshold. |
 | `h N` | Set the detection threshold to `N` ADC counts, from 1 to 4095. |
-| `t N` | Run `N` self-tests. The Pico flashes the LED on GP15 into the sensor and times its own detection. |
-| `r N` | Run `N` timed trials, at random intervals of 400–900 ms. Send `x` to stop. |
+| `t N` | Run `N` self-tests. The Pico flashes the LED on GP15 into the sensor and times its own detection. Stops with an error if the LED reading is less than 20 counts above dark. |
+| `r N` | Run `N` timed trials. Send `x` to stop after the current trial. |
 | `p` | Reply with the Pico's time in microseconds, for measuring serial latency. |
 
 During a trial, a program on the PC sends the single byte `S`, with no line ending, after it
-submits the flash frame. The Pico timestamps the byte when it arrives.
+submits the flash frame. The Pico timestamps the byte when its USB transfer arrives.
+
+### Trial sequence
+
+Each trial in `r N` follows these steps:
+
+1. Wait a random 400–900 ms.
+1. Wait until the sensor stays below the threshold for 20 ms. If the sensor isn't dark within
+   1 second, stop the run with an error.
+1. Press F13. Wait up to 300 ms for the sensor to detect the flash, and up to 50 ms after the
+   flash for the `S` byte.
+1. Release F13 and print the trial row.
+
+Key presses are therefore at least 420 ms apart. The exact spacing depends on how long each flash
+and trial take.
 
 ### Output format
 
