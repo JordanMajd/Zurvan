@@ -69,8 +69,9 @@ class Sweep:
             mean = f"{statistics.median(w.mean for w in windows):5.1f}" if windows else "    -"
             print(f"{n + 1:4d}  {color:5}  {self.frames[n]:6d}  {len(windows):7d}  {peak}  {mean}")
         if any(frames == 0 for frames in self.frames):
-            print("Some colors weren't shown in the headset. Check that the display is on, then "
-                  "sweep again.")
+            print("Some colors weren't shown in the headset, so this sweep isn't saved. Check that "
+                  "the display is on, then sweep again.")
+            return
         if not all(by_color.values()):
             print("The board sent no sensor readings. Check the USB connection, then sweep again.")
             return
