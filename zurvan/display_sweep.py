@@ -24,7 +24,7 @@ import serial
 
 from zurvan.board import DEFAULT_PORT, BoardNotFound, SensorStream, open_board
 from zurvan.headset import Headset, HeadsetUnavailable
-from zurvan.sensor import DEFAULT_LOG, Summary, append_log
+from zurvan.sensor import DEFAULT_LOG, Summary, save
 
 LEVELS = {"black": 0.0, "white": 1.0}
 
@@ -59,7 +59,7 @@ class Sweep:
         self.stream.__exit__(None, None, None)
 
     def report(self, log: pathlib.Path) -> None:
-        """Prints a row per step and the verdict, and appends a summary per color to `log`."""
+        """Prints a row per step and the verdict, then appends a summary per color to `log`."""
         by_color: dict[str, list] = {color: [] for color in LEVELS}
         print("step  color  frames  windows  peak  mean")
         for n, color in enumerate(self.colors):
@@ -78,7 +78,6 @@ class Sweep:
             return
         seconds = (self.seconds - self.settle) * len(self.colors) / 2
         summaries = [Summary.of(f"display-{color}", seconds, windows) for color, windows in by_color.items()]
-        append_log(log, summaries)
         for summary in summaries:
             print(summary.line())
         black, white = summaries
@@ -90,6 +89,7 @@ class Sweep:
         verdict = "enough" if contrast >= MIN_CONTRAST else "not enough"
         print(f"Typical white peak is {contrast:.1f} counts above the highest black peak: {verdict} "
               f"(calibration needs at least {MIN_CONTRAST}).")
+        save(log, summaries)
 
 
 def read_keys() -> list[str]:

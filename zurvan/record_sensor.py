@@ -9,7 +9,7 @@ import pathlib
 import sys
 
 from zurvan.board import DEFAULT_PORT, BoardNotFound, open_board
-from zurvan.sensor import DEFAULT_LOG, Summary, append_log, record
+from zurvan.sensor import DEFAULT_LOG, Summary, record, save
 
 
 def main() -> None:
@@ -29,8 +29,9 @@ def main() -> None:
     if not windows:
         sys.exit("The board sent no sensor readings. Check the USB connection, then try again.")
     summary = Summary.of(args.label, args.seconds, windows)
-    append_log(args.log, [summary])
     print(summary.line())
+    if not save(args.log, [summary]):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

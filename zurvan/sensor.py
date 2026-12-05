@@ -77,3 +77,19 @@ def append_log(path: pathlib.Path, summaries: list[Summary]) -> None:
         if new:
             writer.writeheader()
         writer.writerows(rows)
+
+
+def save(path: pathlib.Path, summaries: list[Summary]) -> bool:
+    """Appends summaries to the log like `append_log()`, but prints a warning instead of raising
+    if the file can't be written, for example because another program has it open.
+
+    Returns:
+        True if the summaries were saved.
+    """
+    try:
+        append_log(path, summaries)
+    except OSError as error:
+        print(f"Couldn't save to {path}: {error.strerror or error}. If the file is open in another "
+              "program, close it. The results above weren't saved.")
+        return False
+    return True
