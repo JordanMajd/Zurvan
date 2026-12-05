@@ -366,6 +366,9 @@ void runTrials(long count) {
       if (detect_us != 0 && (submit_us != 0 || now - detect_us >= kSubmitGraceUs)) break;
       if (now - press_us >= kTrialTimeoutUs) break;
     }
+    // Stop accepting S before the release, which can wait up to 15 ms for the endpoint. A late S
+    // would otherwise light the LED for a trial whose row has no submit time.
+    disarmSubmit();
     const bool released = releaseKey();
     submitLedOff();
     digitalWrite(kIndicatorLedPin, LOW);
