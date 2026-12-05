@@ -250,6 +250,44 @@ doesn't print a verdict or save the readings.
 To change the sweep timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
 `uv run display-sweep --help`.
 
+### Run trials with the test app
+
+`test-app` flashes the headset display when the board presses F13, and runs the board's timed
+trials. Right after the first white frame of each flash is submitted to the OpenXR runtime, it
+sends the `S` byte, which lights the board's submit LED. A camera that films the lens and the
+submit LED can then time each flash from submit to the lens.
+
+The program keeps the headset in one OpenXR session until you quit. It shows dark gray, and white
+for 100 ms on each flash. It doesn't use a light sensor yet: it sets the board's threshold to
+4095, so every trial runs its full 300 ms.
+
+1. Connect the headset to the PC through Virtual Desktop or Meta Link. The program uses the
+   active OpenXR runtime.
+1. Cover the headset's proximity sensor, between the lenses, so that the display stays on.
+1. In its own terminal window, start the program, and name the setup that you're measuring:
+
+   ```shell
+   uv run test-app --setup vd-vdxr-hotspot
+   ```
+
+   When the headset shows gray, the program prints `Ready`.
+
+1. Start the camera recording, then press `r` to run 100 trials. To change the number, add
+   `--trials N`.
+1. When the program prints `Saved`, stop the camera. Press `q` to quit, or `r` to run again.
+
+Each run is saved as `runs/<date>_<time>_<setup>.csv`, with one row per trial:
+
+| Column | Meaning |
+|---|---|
+| `trial`, `press_us`, `submit_us`, `detect_us`, `timeout` | The board's trial row. See [Output format](#output-format). |
+| `frame` | The app's frame number for the flash's first frame. |
+| `submit_pc_ns` | When that frame's `xrEndFrame` call returned, from the PC's `time.perf_counter_ns()`. |
+| `predicted_display_time_ns` | The runtime's predicted display time for that frame, as an OpenXR `XrTime`. |
+
+The program matches flashes to trial rows in order, and warns if their numbers differ. It also
+prints the display's frame rate, from the runtime's predicted display times.
+
 ### Test the firmware
 
 The hardware tests in `tests/test_firmware.py` check the firmware on a connected board. They
