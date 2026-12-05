@@ -239,20 +239,25 @@ To change the sweep timing, use `--cycles`, `--seconds`, and `--settle`. For det
 
 ### Test the firmware
 
-`firmware_test.py` checks the firmware on a connected board, without the test app or a lit
-sensor. It stands in for the test app by watching for the F13 key and sending the `S` byte.
+The hardware tests in `tests/test_firmware.py` check the firmware on a connected board. They
+stand in for the test app by watching for the F13 key and sending the `S` byte, so they don't
+need the test app or a lit sensor. They run on Windows only.
 
 1. Close any other program that uses the board's serial port.
-1. Cover the sensor or keep it dark, and don't press F13 during the test.
-1. Run the test:
+1. Cover the sensor or keep it dark, and don't press F13 during the tests.
+1. Run the tests:
 
    ```shell
-   uv run python tools/firmware_test.py
+   uv run pytest -v
    ```
 
-The script prints `PASS` or `FAIL` for each check and ends with `All checks passed.` if
-everything passed. It restores the board's detection threshold afterward. If the threshold was
-never set, the script leaves it at 4095, so calibrate with `k` before you run trials.
+   To use a different port, add `--port COMn`.
+
+pytest reports each test as passed or failed. If the port can't be opened, it skips the tests.
+To also see the serial round-trip times, add `-s`.
+
+The tests restore the board's detection threshold afterward. If the threshold was never set,
+they leave it at 4095, so calibrate with `k` before you run trials.
 
 ## License
 
