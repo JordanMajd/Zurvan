@@ -20,6 +20,8 @@ def main() -> None:
     parser.add_argument("--log", type=pathlib.Path, default=DEFAULT_LOG,
                         help="CSV file to append to (default: runs/sensor-readings.csv)")
     args = parser.parse_args()
+    if args.seconds <= 0:
+        parser.error("seconds must be more than 0")
 
     try:
         with open_board(args.port) as ser:

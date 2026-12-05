@@ -173,6 +173,12 @@ def main() -> None:
     parser.add_argument("--log", type=pathlib.Path, default=DEFAULT_LOG,
                         help="CSV file to append to (default: runs/sensor-readings.csv)")
     args = parser.parse_args()
+    if args.cycles < 1:
+        parser.error("--cycles must be at least 1")
+    if args.seconds <= 0:
+        parser.error("--seconds must be more than 0")
+    if args.settle < 0:
+        parser.error("--settle can't be negative")
     if args.settle >= args.seconds:
         parser.error("--settle must be shorter than --seconds")
     try:
