@@ -87,9 +87,14 @@ def parse_sensor_line(line: bytes | str, host_time: float) -> SensorWindow | Non
     if isinstance(line, bytes):
         line = line.decode(errors="replace")
     parts = line.strip().split(",")
-    if len(parts) != 4 or parts[0] != "check" or not parts[1].isdigit():
+    if len(parts) != 4 or parts[0] != "check":
         return None
-    return SensorWindow(host_time, int(parts[1]), int(parts[2]), float(parts[3]))
+    # The serial read can time out partway through a line, so a fragment such as
+    # `check,370,398,` must not raise.
+    try:
+        return SensorWindow(host_time, int(parts[1]), int(parts[2]), float(parts[3]))
+    except ValueError:
+        return None
 
 
 class SensorStream:
