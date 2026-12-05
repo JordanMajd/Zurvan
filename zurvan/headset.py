@@ -64,6 +64,16 @@ class Headset:
                 "The headset isn't connected. Connect it through Virtual Desktop or Meta Link, "
                 "then try again."
             ) from error
+        except (xr.RuntimeUnavailableError, xr.RuntimeFailureError) as error:
+            raise HeadsetUnavailable(
+                "No VR runtime is available. Start Virtual Desktop Streamer or the Meta Quest Link "
+                "app, set it as the active OpenXR runtime, then try again."
+            ) from error
+        except xr.XrException as error:
+            raise HeadsetUnavailable(
+                f"The VR runtime couldn't start a session ({error}). Restart Virtual Desktop or "
+                "Meta Link, then try again."
+            ) from error
         fallback = xr.Fovf(-FALLBACK_HALF_FOV, FALLBACK_HALF_FOV, FALLBACK_HALF_FOV, -FALLBACK_HALF_FOV)
         self._fovs = [fallback for _ in self._context.swapchains]
         self._context.poll_xr_events = self._poll(self._context.poll_xr_events)
