@@ -193,22 +193,22 @@ Each window is 20 ms of readings, in ADC counts. `peak` and `low` are the median
 window's highest and lowest readings. Detection uses the peak, so compare peaks between
 conditions.
 
-### Check the sensor against the headset display
+### Test the sensor against the headset display
 
-`display_check.py` shows solid black or solid white in the headset and measures the sensor when
-you ask. It keeps the headset in one OpenXR session until you quit, so you can set up the sensor
-once and measure as many times as you need. The color fills the whole view and stays in front of
-the eyes, even when the headset loses tracking, such as in a dark enclosure.
+`display-sweep` shows solid black or solid white in the headset and sweeps between them to test
+the sensor. It keeps the headset in one OpenXR session until you quit, so you can set up the
+sensor once and sweep as many times as you need. The color fills the whole view and stays in
+front of the eyes, even when the headset loses tracking, such as in a dark enclosure.
 
-1. Connect the headset to the PC through Virtual Desktop or Meta Link. The script uses the
+1. Connect the headset to the PC through Virtual Desktop or Meta Link. The program uses the
    active OpenXR runtime.
 1. Cover the headset's proximity sensor, between the lenses, so that the display stays on.
 1. Place the light sensor against the center of the left lens.
-1. In its own terminal window, start the script. It reads single key presses, so it can't run
+1. In its own terminal window, start the program. It reads single key presses, so it can't run
    inside another program's command prompt.
 
    ```shell
-   uv run python tools/display_check.py
+   uv run display-sweep
    ```
 
    The headset shows black.
@@ -219,13 +219,13 @@ the eyes, even when the headset loses tracking, such as in a dark enclosure.
    |---|---|
    | `b` | Show black. |
    | `w` | Show white. |
-   | `m` | Measure. |
+   | `s` | Sweep. |
    | `q` | Quit. |
 
-A measurement shows black, then white, 3 seconds each, three times, and ignores the first second
-after each change while the display catches up. Don't touch the sensor or its wires while it
-runs. The script prints a row for each color shown, then a summary for black and for white, and
-ends with a verdict in this form:
+A sweep shows black, then white, 3 seconds each, three times, and ignores the first second after
+each change while the display catches up. Don't touch the sensor or its wires while it runs. The
+program prints a row for each step, then a summary for black and for white, and ends with a
+verdict in this form:
 
 ```
 White peak is N counts above black: enough (the firmware needs at least 20).
@@ -234,8 +234,8 @@ White peak is N counts above black: enough (the firmware needs at least 20).
 `N` is the white peak median minus the black peak median. If `N` is less than 20, the verdict
 says `not enough`.
 
-To change the measurement timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
-the script with `--help`.
+To change the sweep timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
+`uv run display-sweep --help`.
 
 ### Test the firmware
 

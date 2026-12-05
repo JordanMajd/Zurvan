@@ -15,6 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
+display-sweep = "zurvan.display_sweep:main"
 record-sensor = "zurvan.record_sensor:main"
 
 [build-system]
