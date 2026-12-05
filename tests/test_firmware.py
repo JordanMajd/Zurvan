@@ -76,15 +76,21 @@ def test_stray_submit_and_stop_bytes_are_ignored(board):
 
 def test_ping_round_trip(board):
     rtts = []
+    missed = 0
     for _ in range(200):
         start = time.perf_counter_ns()
         board.write(b"p\n")
         if board.readline().startswith(b"pong,"):
             rtts.append((time.perf_counter_ns() - start) / 1000)
+        else:
+            # Wait out a late pong and discard it, so it isn't paired with the next ping.
+            missed += 1
+            time.sleep(0.2)
+            board.reset_input_buffer()
+    assert missed == 0, f"{missed} of 200 pings got no reply within 50 ms"
     rtts.sort()
     print(f"round trip in us: min {rtts[0]:.0f}, median {statistics.median(rtts):.0f}, "
           f"p95 {rtts[189]:.0f}, max {rtts[-1]:.0f}")
-    assert len(rtts) == 200
     assert statistics.median(rtts) < 2000
 
 
