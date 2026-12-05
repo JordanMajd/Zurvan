@@ -101,7 +101,11 @@ headset lens detects the flash. All times come from the Pico's microsecond timer
 |---|---|---|
 | GP26 (ADC0) | 31 | Light sensor output |
 | GP15 | 20 | Self-test LED (optional) |
+| GP14 | 19 | Submit LED (optional). Lights when the `S` byte arrives, for timing with a camera. |
 | GP25 | — | Onboard LED. Lights during each trial. |
+
+Wire each external LED in series with a 330 Ω resistor from its pin to a GND pin, for example
+physical pin 18.
 
 For wiring diagrams and test results for an LED used as the light sensor, see
 [LED light sensor](docs/led-sensor.md).
@@ -118,11 +122,12 @@ Connect to the Pico's COM port with any serial terminal. Send one command per li
 | `k` | Calibrate. Measures the dark level for 1 second, presses F13, and measures the flash. Sets the threshold halfway between the dark peak and the flash peak. If the flash is less than 20 counts above the dark peak, reports an error and keeps the previous threshold. |
 | `h N` | Set the detection threshold to `N` ADC counts, from 1 to 4095. |
 | `t N` | Run `N` self-tests. The Pico flashes the LED on GP15 into the sensor and times its own detection. Stops with an error if the LED reading is less than 20 counts above dark. |
-| `r N` | Run `N` timed trials. Send `x` to stop after the current trial. |
+| `r N` | Run `N` timed trials. Send `x`, or close the serial port, to stop after the current trial. |
 | `p` | Reply with the Pico's time in microseconds, for measuring serial latency. |
 
 During a trial, a program on the PC sends the single byte `S`, with no line ending, after it
-submits the flash frame. The Pico timestamps the byte when its USB transfer arrives.
+submits the flash frame. The Pico timestamps the byte when its USB transfer arrives, and turns
+on the submit LED at the same moment.
 
 ### Trial sequence
 
@@ -132,8 +137,8 @@ Each trial in `r N` follows these steps:
 1. Wait until the sensor stays below the threshold for 20 ms. If the sensor isn't dark within
    1 second, stop the run with an error.
 1. Press F13. Wait up to 300 ms for the sensor to detect the flash, and up to 50 ms after the
-   flash for the `S` byte.
-1. Release F13 and print the trial row.
+   flash for the `S` byte. When the first `S` of the trial arrives, turn on the submit LED.
+1. Release F13, turn off the submit LED, and print the trial row.
 
 Key presses are therefore at least 420 ms apart. The exact spacing depends on how long each flash
 and trial take.
@@ -244,6 +249,52 @@ doesn't print a verdict or save the readings.
 
 To change the sweep timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
 `uv run display-sweep --help`.
+
+### Run trials with the test app
+
+`test-app` flashes the headset display when the board presses F13, and runs the board's timed
+trials. Right after the first white frame of each flash is submitted to the OpenXR runtime, it
+sends the `S` byte, which lights the board's submit LED. A camera that films the lens and the
+submit LED can then time each flash from submit to the lens.
+
+The program keeps the headset in one OpenXR session until you quit. It shows dark gray, and white
+for 100 ms on each flash. It doesn't use a light sensor yet: it sets the board's threshold to
+4095, so every trial runs its full 300 ms. When you quit, it restores the previous threshold. If
+the board wasn't calibrated, the threshold stays at 4095, so calibrate with `k` before you use a
+light sensor.
+
+1. Connect the headset to the PC through Virtual Desktop or Meta Link. The program uses the
+   active OpenXR runtime.
+1. Cover the headset's proximity sensor, between the lenses, so that the display stays on.
+1. In its own terminal window, start the program, and name the setup that you're measuring:
+
+   ```shell
+   uv run test-app --setup vd-vdxr-hotspot
+   ```
+
+   When the headset shows gray, the program prints `Ready`.
+
+1. Start the camera recording, then press `r` to run 100 trials. To change the number, add
+   `--trials N`.
+1. When the program prints `Saved`, stop the camera. Press `q` to quit, or `r` to run again.
+
+Each run is saved as `runs/<date>_<time>_<setup>.csv`, with one row per trial:
+
+| Column | Meaning |
+|---|---|
+| `trial`, `press_us`, `submit_us`, `detect_us`, `timeout` | The board's trial row. See [Output format](#output-format). |
+| `frame` | The app's frame number for the flash's first frame. |
+| `submit_pc_ns` | When that frame's `xrEndFrame` call returned, from the PC's `time.perf_counter_ns()`. |
+| `predicted_display_time_ns` | The runtime's predicted display time for that frame, as an OpenXR `XrTime`. |
+
+Each flash is recorded with the number of the trial in progress, and joined to that trial's row.
+A trial without a flash has empty flash columns. After each run, the program prints the number of
+trials, how many had no flash and no `S`, and the display's frame rate from the runtime's predicted
+display times.
+
+If you press `q` or <kbd>Ctrl</kbd>+<kbd>C</kbd> during a run, or the program stops with an
+error, it stops the board after the current trial and saves the trials that finished. If two runs
+of a setup end in the same second, the second file gets `_2` added to its name.
 
 ### Test the firmware
 

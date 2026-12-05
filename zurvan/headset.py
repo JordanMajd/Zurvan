@@ -21,6 +21,15 @@ EXIT_TIMEOUT = 5
 FALLBACK_HALF_FOV = 0.8
 
 
+# Session states in which the app waits for, draws, and submits frames.
+_DRAWING_STATES = (
+    xr.SessionState.READY,
+    xr.SessionState.SYNCHRONIZED,
+    xr.SessionState.VISIBLE,
+    xr.SessionState.FOCUSED,
+)
+
+
 class HeadsetUnavailable(Exception):
     """The OpenXR runtime has no headset connected."""
 
@@ -86,13 +95,56 @@ class Headset:
     def session_running(self) -> bool:
         return self._context.session_is_running
 
-    def frames(self) -> Iterator[xr.FrameState]:
+    def frames(
+        self, after_submit: Callable[[xr.FrameState], None] | None = None
+    ) -> Iterator[xr.FrameState]:
         """Yields the state of each frame to draw, until the session ends.
 
         Draw the frame before asking for the next one. If you don't draw it, the headset shows
         nothing for that frame.
+
+        Args:
+            after_submit: Called with the frame's state right after the frame is handed to the
+                runtime with xrEndFrame, before the loop waits for the next frame. Use it for
+                anything that must happen as soon as a frame is submitted.
         """
-        yield from self._context.frame_loop()
+        # The same loop as pyopenxr's ContextObject.frame_loop(), which has no way to run code
+        # between xrEndFrame and the next xrWaitFrame.
+        context = self._context
+        xr.attach_session_action_sets(
+            session=context.session,
+            attach_info=xr.SessionActionSetsAttachInfo(
+                count_action_sets=len(context.action_sets),
+                action_sets=(xr.ActionSet * len(context.action_sets))(*context.action_sets),
+            ),
+        )
+        while True:
+            context.exit_render_loop = False
+            context.poll_xr_events()
+            if context.exit_render_loop:
+                break
+            if not context.session_is_running or context.session_state not in _DRAWING_STATES:
+                # xrWaitFrame isn't called, so nothing else paces the loop.
+                time.sleep(0.25)
+                continue
+            frame_state = xr.wait_frame(context.session)
+            xr.begin_frame(context.session)
+            context.render_layers = []
+            context.graphics.make_current()
+            yield frame_state
+            xr.end_frame(
+                context.session,
+                frame_end_info=xr.FrameEndInfo(
+                    display_time=frame_state.predicted_display_time,
+                    environment_blend_mode=context.environment_blend_mode,
+                    layers=context.render_layers,
+                ),
+            )
+            if after_submit:
+                after_submit(frame_state)
+            # pyopenxr clears any GL error the runtime left after xrEndFrame, which some runtimes
+            # do. Clear it here too, so it isn't reported by a later GL call.
+            GL.glGetError()
 
     def request_exit(self) -> None:
         """Asks the runtime to end the session. `frames()` stops once it has."""

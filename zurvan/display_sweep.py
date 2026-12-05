@@ -14,7 +14,6 @@ Run it in its own terminal window, because it reads single key presses:
 """
 
 import argparse
-import msvcrt
 import pathlib
 import statistics
 import sys
@@ -23,6 +22,7 @@ import time
 import serial
 
 from zurvan.board import DEFAULT_PORT, BoardNotFound, SensorStream, open_board
+from zurvan.console import read_keys
 from zurvan.headset import Headset, HeadsetUnavailable
 from zurvan.sensor import DEFAULT_LOG, Summary, save
 
@@ -90,13 +90,6 @@ class Sweep:
         print(f"Typical white peak is {contrast:.1f} counts above the highest black peak: {verdict} "
               f"(calibration needs at least {MIN_CONTRAST}).")
         save(log, summaries)
-
-
-def read_keys() -> list[str]:
-    keys = []
-    while msvcrt.kbhit():
-        keys.append(msvcrt.getwch().lower())
-    return keys
 
 
 def run(args: argparse.Namespace) -> None:
