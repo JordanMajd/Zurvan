@@ -86,7 +86,7 @@ These readings are from a 1 MΩ resistor on the board used in the tests.
 
 | What you see | What to do |
 |---|---|
-| About 840 to 950 counts, barely changing with light | GP26 isn't connected. Check the wire to pin 31. |
+| About 840 to 951 counts, barely changing with light | GP26 isn't connected. Check the wire to pin 31. |
 | About 366 to 370 counts, the same covered and lit | The resistor is connected, but the LED adds nothing. Check that both legs make contact and that the long leg goes to pin 31. |
 | A rise of only a few counts with a flashlight | The LED is too weak a sensor. Use a water-clear red LED. |
 
