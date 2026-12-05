@@ -97,7 +97,43 @@ def parse_sensor_line(line: bytes | str, host_time: float) -> SensorWindow | Non
         return None
 
 
-class SensorStream:
+class LineReader:
+    """Reads complete lines from the board in a background thread.
+
+    Subclasses override `handle()`, which runs on the reader thread for each line, with the
+    time the line arrived from `time.monotonic()`. Call `start()` and `stop()`, or use a
+    subclass as a context manager.
+    """
+
+    def __init__(self, ser: serial.Serial):
+        self.ser = ser
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join()
+
+    def handle(self, line: str, host_time: float) -> None:
+        raise NotImplementedError
+
+    def _run(self) -> None:
+        # readline() returns part of a line when its timeout runs out first. Keep the part and
+        # handle only complete lines, so that a line cut inside a number isn't misread.
+        pending = b""
+        while not self._stop.is_set():
+            pending += self.ser.readline()
+            if not pending.endswith(b"\n"):
+                continue
+            line = pending.decode(errors="replace").rstrip()
+            pending = b""
+            self.handle(line, time.monotonic())
+
+
+class SensorStream(LineReader):
     """Streams sensor windows with the board's `c` command, in a background thread.
 
     Use it as a context manager. Windows collect in `windows` until the block exits, which
@@ -105,19 +141,16 @@ class SensorStream:
     """
 
     def __init__(self, ser: serial.Serial):
-        self.ser = ser
+        super().__init__(ser)
         self.windows: list[SensorWindow] = []
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
 
     def __enter__(self) -> "SensorStream":
         self.ser.write(b"c\n")
-        self._thread.start()
+        self.start()
         return self
 
     def __exit__(self, *exc) -> None:
-        self._stop.set()
-        self._thread.join()
+        self.stop()
         self.ser.write(b"x")
         read_lines(self.ser, 0.3)
 
@@ -125,18 +158,10 @@ class SensorStream:
         """Returns the windows that arrived at or after `start` and before `end`, in host time."""
         return [w for w in self.windows if start <= w.host_time < end]
 
-    def _run(self) -> None:
-        # readline() returns part of a line when its timeout runs out first. Keep the part and
-        # parse only complete lines, so that a line cut inside a number isn't misread.
-        pending = b""
-        while not self._stop.is_set():
-            pending += self.ser.readline()
-            if not pending.endswith(b"\n"):
-                continue
-            window = parse_sensor_line(pending, time.monotonic())
-            pending = b""
-            if window:
-                self.windows.append(window)
+    def handle(self, line: str, host_time: float) -> None:
+        window = parse_sensor_line(line, host_time)
+        if window:
+            self.windows.append(window)
 
 
 @dataclass
@@ -155,10 +180,52 @@ def parse_trial(line: str) -> Trial | None:
     parts = line.strip().split(",")
     if len(parts) != 5 or not parts[0].isdigit():
         return None
-    return Trial(
-        trial=int(parts[0]),
-        press_us=int(parts[1]),
-        submit_us=int(parts[2]) if parts[2] else None,
-        detect_us=int(parts[3]) if parts[3] else None,
-        timeout=parts[4] == "1",
-    )
+    try:
+        return Trial(
+            trial=int(parts[0]),
+            press_us=int(parts[1]),
+            submit_us=int(parts[2]) if parts[2] else None,
+            detect_us=int(parts[3]) if parts[3] else None,
+            timeout=parts[4] == "1",
+        )
+    except ValueError:
+        return None
+
+
+class TrialRun(LineReader):
+    """Runs trials with the board's `r` command and collects the rows, in a background thread.
+
+    Use it as a context manager. `done` is set when the board finishes or reports an error.
+    Leaving the block early sends `x`, which stops the run after the current trial. While the
+    run lasts, send only the `S` byte to the board.
+    """
+
+    def __init__(self, ser: serial.Serial, count: int):
+        super().__init__(ser)
+        self.count = count
+        self.trials: list[Trial] = []
+        self.errors: list[str] = []
+        self.done = threading.Event()
+
+    def __enter__(self) -> "TrialRun":
+        self.ser.write(f"r {self.count}\n".encode())
+        self.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if not self.done.is_set():
+            self.ser.write(b"x")
+            # The current trial takes at most about 1.3 s: the longest wait, the dark check, and
+            # the trial timeout.
+            self.done.wait(3)
+        self.stop()
+
+    def handle(self, line: str, host_time: float) -> None:
+        trial = parse_trial(line)
+        if trial:
+            self.trials.append(trial)
+        elif line.startswith("error,"):
+            self.errors.append(line.removeprefix("error,"))
+            self.done.set()
+        elif line.startswith("# Done."):
+            self.done.set()
