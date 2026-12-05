@@ -231,11 +231,16 @@ program prints a row for each step, then a summary for black and for white, and 
 verdict in this form:
 
 ```
-White peak is N counts above black: enough (the firmware needs at least 20).
+Typical white peak is N counts above the highest black peak: enough (calibration needs at least 20).
 ```
 
-`N` is the white peak median minus the black peak median. If `N` is less than 20, the verdict
-says `not enough`.
+`N` is the white peak median minus the highest black peak. If `N` is less than 20, the verdict
+says `not enough`. Calibration with `k` subtracts the highest dark reading from the highest flash
+reading, so a single bright spike in the dark counts against it. Comparing with the highest black
+peak is at least as strict, so a sweep that says `enough` means that calibration should pass too.
+
+If a color wasn't shown in the headset, or the board sent no readings, the sweep says so and
+doesn't print a verdict or save the readings.
 
 To change the sweep timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
 `uv run display-sweep --help`.

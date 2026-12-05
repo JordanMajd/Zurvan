@@ -28,7 +28,8 @@ from zurvan.sensor import DEFAULT_LOG, Summary, append_log
 
 LEVELS = {"black": 0.0, "white": 1.0}
 
-# The firmware refuses a calibration with less contrast than this, in ADC counts.
+# The firmware refuses a calibration with less contrast than this, in ADC counts. It measures
+# contrast as the highest flash reading minus the highest dark reading.
 MIN_CONTRAST = 20
 
 KEYS_HELP = "Keys: b black, w white, s sweep, q quit."
@@ -81,10 +82,14 @@ class Sweep:
         for summary in summaries:
             print(summary.line())
         black, white = summaries
-        contrast = white.peak_median - black.peak_median
+        # Calibration subtracts the highest dark reading from the highest flash reading, so a
+        # single bright spike in the dark counts against it. Comparing the typical white peak
+        # with the highest black peak is at least as strict, so "enough" here means that
+        # calibration should pass too.
+        contrast = white.peak_median - black.peak_highest
         verdict = "enough" if contrast >= MIN_CONTRAST else "not enough"
-        print(f"White peak is {contrast:.0f} counts above black: {verdict} "
-              f"(the firmware needs at least {MIN_CONTRAST}).")
+        print(f"Typical white peak is {contrast:.1f} counts above the highest black peak: {verdict} "
+              f"(calibration needs at least {MIN_CONTRAST}).")
 
 
 def read_keys() -> list[str]:
