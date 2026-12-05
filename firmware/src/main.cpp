@@ -23,7 +23,7 @@
 
 namespace {
 
-constexpr char kFirmwareVersion[] = "0.2.0";
+constexpr char kFirmwareVersion[] = "0.2.1";
 
 // Pins.
 constexpr uint kSensorPin = 26;       // ADC0, physical pin 31.
@@ -215,10 +215,16 @@ uint32_t randomWaitMs(uint32_t min_ms, uint32_t max_ms) {
 }
 
 // Waits for `ms`. Returns true early if a stop byte arrives.
+// True while a program on the PC has the serial port open (DTR set). Unlike `Serial`, this doesn't
+// call yield(), so it's safe anywhere.
+bool hostConnected() { return tud_cdc_connected(); }
+
+// Waits `ms` milliseconds. Returns true early if a stop was requested or the serial port closed, so
+// that a run doesn't keep pressing F13 after the program that started it has gone.
 bool waitOrStop(uint32_t ms) {
   const uint64_t end = time_us_64() + static_cast<uint64_t>(ms) * 1000;
   while (time_us_64() < end) {
-    if (stop_requested) return true;
+    if (stop_requested || !hostConnected()) return true;
   }
   return false;
 }

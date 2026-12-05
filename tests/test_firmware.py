@@ -131,6 +131,28 @@ def test_trials_record_submit(trials_without_flash):
     assert all(200 < d < 5000 for d in delays), f"press to submit in us: {delays}"
 
 
+def test_closing_the_port_stops_a_run(trials_without_flash):
+    board = trials_without_flash
+    get_key_state = ctypes.windll.user32.GetAsyncKeyState
+    board.write(b"r 50\n")
+    read_lines(board, 2.0, until="1,")
+    # Close the port the way a crashed program would, without sending x, then count presses.
+    board.close()
+    presses, was_down, end = 0, False, time.monotonic() + 3.0
+    while time.monotonic() < end:
+        down = bool(get_key_state(VK_F13) & 0x8000)
+        presses += down and not was_down
+        was_down = down
+        time.sleep(0.0005)
+    board.open()
+    board.dtr = True
+    time.sleep(0.3)
+    board.reset_input_buffer()
+    # The trial in progress may still finish, so allow one press.
+    assert presses <= 1, f"F13 was pressed {presses} times after the port closed"
+    assert "firmware" in info(board)
+
+
 def test_x_stops_a_run_after_the_current_trial(trials_without_flash):
     board = trials_without_flash
     with KeyWatcher(board):
