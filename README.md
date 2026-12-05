@@ -157,31 +157,33 @@ Other lines start with their type: `check`, `cal`, `selftest`, `pong`, `info`, `
 
 ## Tools
 
-The `tools` folder has scripts that talk to the board over its serial port. Run them from the
-repository root. They use `COM7` by default. To use a different port, add `--port COMn`, where
-`n` is the port number from Device Manager.
+The `zurvan` package has programs that work with the board over its serial port. `uv sync`
+installs them into `.venv`, linked to the source, so code changes take effect without
+reinstalling. Run a program with `uv run` from the repository root.
 
-The sensor scripts append a summary of each recording to `runs/sensor-checks.csv`, so that you
-can compare conditions later. To use a different file, add `--log PATH`. Git ignores the `runs`
-folder.
+The programs use `COM7` by default. To use a different port, add `--port COMn`, where `n` is the
+port number from Device Manager.
+
+Programs that record the sensor append a summary of each recording to
+`runs/sensor-readings.csv`, so that you can compare conditions later. To use a different file,
+add `--log PATH`. Git ignores the `runs` folder.
 
 ### Record the sensor for one condition
 
-Use `sense` to compare sensor readings between conditions, such as covered and lit:
+Use `record-sensor` to compare sensor readings between conditions, such as covered and lit:
 
 1. Set up the condition, for example, cover the sensor completely. Keep your hands away from the
    wires, because touching them adds electrical noise to the readings.
 1. Record the condition and give it a label:
 
    ```shell
-   tools\sense.cmd covered
+   uv run record-sensor covered
    ```
 
-   `tools\sense.cmd` runs `uv run python tools/sense.py`, and works from any folder. To record
-   for longer than the default 5 seconds, add the number of seconds after the label, for example
-   `tools\sense.cmd covered 10`.
+   To record for longer than the default 5 seconds, add the number of seconds after the label,
+   for example `uv run record-sensor covered 10`.
 
-The script prints one summary line:
+The program prints one summary line:
 
 ```
 covered: mean 370.0, peak 398 (highest 403), low 114 (lowest 94), 499 windows
