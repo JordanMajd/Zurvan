@@ -121,9 +121,9 @@ class Summary:
             seconds=round(seconds, 2),
             windows=len(windows),
             mean_median=round(statistics.median(w.mean for w in windows), 1),
-            peak_median=statistics.median(w.peak for w in windows),
+            peak_median=float(statistics.median(w.peak for w in windows)),
             peak_highest=max(w.peak for w in windows),
-            low_median=statistics.median(w.low for w in windows),
+            low_median=float(statistics.median(w.low for w in windows)),
             low_lowest=min(w.low for w in windows),
         )
 
