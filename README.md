@@ -193,24 +193,37 @@ conditions.
 
 ### Check the sensor against the headset display
 
-`display_check.py` fills the headset with solid black, then solid white, and repeats. It records
-the sensor during each color and reports whether the difference is large enough for the firmware
-to detect a flash. Because the colors fill the whole view, the result doesn't depend on where the
-headset faces.
+`display_check.py` shows solid black or solid white in the headset and measures the sensor when
+you ask. It keeps the headset in one OpenXR session until you quit, so you can set up the sensor
+once and measure as many times as you need. The color fills the whole view and stays in front of
+the eyes, even when the headset loses tracking, such as in a dark enclosure.
 
 1. Connect the headset to the PC through Virtual Desktop or Meta Link. The script uses the
    active OpenXR runtime.
 1. Cover the headset's proximity sensor, between the lenses, so that the display stays on.
 1. Place the light sensor against the center of the left lens.
-1. Run the check:
+1. In its own terminal window, start the script. It reads single key presses, so it can't run
+   inside another program's command prompt.
 
    ```shell
    uv run python tools/display_check.py
    ```
 
-The script shows each color for 3 seconds, three times, and ignores the first second after
-each change while the display catches up. It prints a row for each color shown, then a summary
-for black and for white, and ends with a verdict in this form:
+   The headset shows black.
+
+1. Press a key:
+
+   | Key | Action |
+   |---|---|
+   | `b` | Show black. |
+   | `w` | Show white. |
+   | `m` | Measure. |
+   | `q` | Quit. |
+
+A measurement shows black, then white, 3 seconds each, three times, and ignores the first second
+after each change while the display catches up. Don't touch the sensor or its wires while it
+runs. The script prints a row for each color shown, then a summary for black and for white, and
+ends with a verdict in this form:
 
 ```
 White peak is N counts above black: enough (the firmware needs at least 20).
@@ -219,8 +232,8 @@ White peak is N counts above black: enough (the firmware needs at least 20).
 `N` is the white peak median minus the black peak median. If `N` is less than 20, the verdict
 says `not enough`.
 
-To change the timing, use `--cycles`, `--seconds`, and `--settle`. For details, run the script
-with `--help`.
+To change the measurement timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
+the script with `--help`.
 
 ### Test the firmware
 
