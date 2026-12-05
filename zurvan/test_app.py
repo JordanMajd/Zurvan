@@ -46,9 +46,10 @@ def f13_down() -> bool:
 
 @dataclass
 class Flash:
-    """A flash as the PC saw it: when its first frame was submitted, and when the runtime
-    predicted that frame would be displayed."""
+    """A flash as the PC saw it: which trial it belongs to, when its first frame was submitted,
+    and when the runtime predicted that frame would be displayed."""
 
+    trial: int
     frame: int
     submit_pc_ns: int  # time.perf_counter_ns() right after xrEndFrame returned.
     predicted_display_time_ns: int  # The runtime's XrTime for the frame.
@@ -65,6 +66,14 @@ class Run:
         self._last_display_time: int | None = None
         self.reported = 0
 
+    def current_trial(self) -> int:
+        """The number of the trial in progress.
+
+        The board prints a trial's row after it releases F13, at least 300 ms after the press and
+        long after the flash, so the trial in progress is one more than the rows received.
+        """
+        return len(self.trials.trials) + 1
+
     def count_frame(self, predicted_display_time: int) -> None:
         if self._last_display_time is not None:
             self.frame_periods_ns.append(predicted_display_time - self._last_display_time)
@@ -78,10 +87,11 @@ class Run:
         return 1e9 / statistics.median(periods) if periods else None
 
     def rows(self) -> list[dict]:
-        """Trial rows from the board, each joined with the flash of the same number."""
+        """Trial rows from the board, each joined with the flash recorded for the same trial."""
+        flashes = {flash.trial: flash for flash in self.flashes}
         rows = []
-        for i, trial in enumerate(self.trials.trials):
-            flash = self.flashes[i] if i < len(self.flashes) else None
+        for trial in self.trials.trials:
+            flash = flashes.get(trial.trial)
             rows.append({
                 "trial": trial.trial,
                 "press_us": trial.press_us,
@@ -96,16 +106,15 @@ class Run:
 
     def report(self, directory: pathlib.Path) -> None:
         """Prints a summary and saves the rows."""
-        trials, flashes = self.trials.trials, self.flashes
+        trials = self.trials.trials
         for error in self.trials.errors:
             print(f"The board stopped the run: {error}")
+        trial_numbers = {t.trial for t in trials}
+        flashed = {f.trial for f in self.flashes}
         missing_submit = sum(1 for t in trials if t.submit_us is None)
         rate = self.frame_rate()
-        print(f"Trials: {len(trials)}. Flashes: {len(flashes)}. Trials without S: {missing_submit}. "
-              f"Display: {f'{rate:.1f} Hz' if rate else 'unknown'}.")
-        if len(trials) != len(flashes):
-            print("The number of flashes doesn't match the number of trials, so some rows may be "
-                  "matched to the wrong flash.")
+        print(f"Trials: {len(trials)}. Without a flash: {len(trial_numbers - flashed)}. "
+              f"Without S: {missing_submit}. Display: {f'{rate:.1f} Hz' if rate else 'unknown'}.")
         if not trials:
             print("No trials ran, so nothing was saved.")
             return
@@ -149,7 +158,8 @@ def run(args: argparse.Namespace) -> None:
                 ser.write(b"S")
                 send_on_submit = False
                 if current is not None:
-                    current.flashes.append(Flash(frame, submit_ns, frame_state.predicted_display_time))
+                    current.flashes.append(Flash(current.current_trial(), frame, submit_ns,
+                                                 frame_state.predicted_display_time))
             if current is not None:
                 current.count_frame(frame_state.predicted_display_time)
 

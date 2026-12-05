@@ -285,8 +285,10 @@ Each run is saved as `runs/<date>_<time>_<setup>.csv`, with one row per trial:
 | `submit_pc_ns` | When that frame's `xrEndFrame` call returned, from the PC's `time.perf_counter_ns()`. |
 | `predicted_display_time_ns` | The runtime's predicted display time for that frame, as an OpenXR `XrTime`. |
 
-The program matches flashes to trial rows in order, and warns if their numbers differ. It also
-prints the display's frame rate, from the runtime's predicted display times.
+Each flash is recorded with the number of the trial in progress, and joined to that trial's row.
+A trial without a flash has empty flash columns. After each run, the program prints the number of
+trials, how many had no flash and no `S`, and the display's frame rate from the runtime's predicted
+display times.
 
 ### Test the firmware
 
