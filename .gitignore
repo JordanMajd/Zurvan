@@ -6,3 +6,6 @@ __pycache__/
 # PlatformIO
 firmware/.pio/
 firmware/.pio-core/
+
+# Measurement output
+runs/

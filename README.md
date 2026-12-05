@@ -103,6 +103,9 @@ headset lens detects the flash. All times come from the Pico's microsecond timer
 | GP15 | 20 | Self-test LED (optional) |
 | GP25 | — | Onboard LED. Lights during each trial. |
 
+For wiring diagrams and test results for an LED used as the light sensor, see
+[LED light sensor](docs/led-sensor.md).
+
 ### Serial commands
 
 Connect to the Pico's COM port with any serial terminal. Send one command per line:
@@ -154,6 +157,115 @@ trial,press_us,submit_us,detect_us,timeout
 
 Other lines start with their type: `check`, `cal`, `selftest`, `pong`, `info`, `warning`, or
 `error`. Lines that start with `#` are messages for people.
+
+## Tools
+
+The `zurvan` package has programs that work with the board over its serial port. `uv sync`
+installs them into `.venv`, linked to the source, so code changes take effect without
+reinstalling. Run a program with `uv run` from the repository root.
+
+The programs use `COM7` by default. To use a different port, add `--port COMn`, where `n` is the
+port number from Device Manager.
+
+Programs that record the sensor append a summary of each recording to
+`runs/sensor-readings.csv`, so that you can compare conditions later. To use a different file,
+add `--log PATH`. Git ignores the `runs` folder.
+
+### Record the sensor for one condition
+
+Use `record-sensor` to compare sensor readings between conditions, such as covered and lit:
+
+1. Set up the condition, for example, cover the sensor completely. Keep your hands away from the
+   wires, because touching them adds electrical noise to the readings.
+1. Record the condition and give it a label:
+
+   ```shell
+   uv run record-sensor covered
+   ```
+
+   To record for longer than the default 5 seconds, add the number of seconds after the label,
+   for example `uv run record-sensor covered 10`.
+
+The program prints one summary line:
+
+```
+covered: mean 370.0, peak 398 (highest 403), low 114 (lowest 94), 499 windows
+```
+
+Each window is 20 ms of readings, in ADC counts. `peak` and `low` are the medians of each
+window's highest and lowest readings. Detection uses the peak, so compare peaks between
+conditions.
+
+### Test the sensor against the headset display
+
+`display-sweep` shows solid black or solid white in the headset and sweeps between them to test
+the sensor. It keeps the headset in one OpenXR session until you quit, so you can set up the
+sensor once and sweep as many times as you need. The color fills the whole view and stays in
+front of the eyes, even when the headset loses tracking, such as in a dark enclosure.
+
+1. Connect the headset to the PC through Virtual Desktop or Meta Link. The program uses the
+   active OpenXR runtime.
+1. Cover the headset's proximity sensor, between the lenses, so that the display stays on.
+1. Place the light sensor against the center of the left lens.
+1. In its own terminal window, start the program. It reads single key presses, so it can't run
+   inside another program's command prompt.
+
+   ```shell
+   uv run display-sweep
+   ```
+
+   The headset shows black.
+
+1. Press a key:
+
+   | Key | Action |
+   |---|---|
+   | `b` | Show black. |
+   | `w` | Show white. |
+   | `s` | Sweep. |
+   | `q` | Quit. |
+
+A sweep shows black, then white, 3 seconds each, three times, and ignores the first second after
+each change while the display catches up. Don't touch the sensor or its wires while it runs. The
+program prints a row for each step, then a summary for black and for white, and ends with a
+verdict in this form:
+
+```
+Typical white peak is N counts above the highest black peak: enough (calibration needs at least 20).
+```
+
+`N` is the white peak median minus the highest black peak. If `N` is less than 20, the verdict
+says `not enough`. Calibration with `k` subtracts the highest dark reading from the highest flash
+reading, so a single bright spike in the dark counts against it. Comparing with the highest black
+peak is at least as strict, so a sweep that says `enough` means that calibration should pass too.
+
+If a color wasn't shown in the headset, or the board sent no readings, the sweep says so and
+doesn't print a verdict or save the readings.
+
+To change the sweep timing, use `--cycles`, `--seconds`, and `--settle`. For details, run
+`uv run display-sweep --help`.
+
+### Test the firmware
+
+The hardware tests in `tests/test_firmware.py` check the firmware on a connected board. They
+stand in for the test app by watching for the F13 key and sending the `S` byte, so they don't
+need the test app or a lit sensor. They run on Windows only.
+
+1. Close any other program that uses the board's serial port.
+1. Cover the sensor or keep it dark, and don't press F13 during the tests.
+1. Run the tests:
+
+   ```shell
+   uv run pytest -v
+   ```
+
+   To use a different port, add `--port COMn`.
+
+pytest reports each test as passed or failed. If the port can't be opened, it skips the tests.
+To also see the serial round-trip times, add `-s`.
+
+The tests restore the board's detection threshold afterward. If the threshold was never set,
+they leave it at 4095, so calibrate with `k` before you run trials.
 
 ## License
 

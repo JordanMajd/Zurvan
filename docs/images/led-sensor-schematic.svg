@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 230" role="img" aria-label="Schematic: the LED, anode at the top, and the 1 megohm resistor are connected in parallel between GP26 on the top wire and AGND on the bottom wire. Light arrows point into the LED.">
+<style>
+svg{--bg:#ffffff;--ink:#121614;--mute:#56605b;--sig:#e2591a;--test:#6a3bd4;--pcb:#0d6b37;--pcb2:#0a5a2e;--pad:#d9a92b;--leg:#8a949a}
+@media (prefers-color-scheme: dark){svg{--bg:#0d1117;--ink:#e8ece9;--mute:#9ba6a0;--sig:#ff8a4c;--test:#ad92ff;--leg:#a3acb1}}
+text{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+text.pin{font-size:10px;fill:#e9f5ec;stroke:none}
+text.num{font-size:10px;fill:var(--mute)}
+text.b{font-weight:600}
+</style>
+<rect width="440" height="230" fill="var(--bg)"/>
+  <defs><marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d9a92b"/></marker></defs>
+  <path d="M20,40 H330" stroke="var(--sig)" stroke-width="3"/>
+  <path d="M20,190 H330" stroke="var(--ink)" stroke-width="3"/>
+  <circle cx="20" cy="40" r="5" fill="var(--sig)"/>
+  <circle cx="20" cy="190" r="5" fill="var(--ink)"/>
+  <text x="20" y="26" class="b" style="fill:var(--sig)">GP26 / ADC0 (pin 31)</text>
+  <text x="20" y="218" class="b">AGND (pin 33)</text>
+  <path d="M160,40 V92 M160,138 V190" stroke="var(--ink)" stroke-width="2.5"/>
+  <path d="M140,92 H180 L160,132 Z" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M140,134 H180" stroke="var(--ink)" stroke-width="2.5"/>
+  <path d="M98,84 L136,104" stroke="#d9a92b" stroke-width="2.5" marker-end="url(#arr2)"/>
+  <path d="M92,106 L130,126" stroke="#d9a92b" stroke-width="2.5" marker-end="url(#arr2)"/>
+  <text x="196" y="110">LED</text>
+  <text x="196" y="126" class="num" style="font-size:12px">anode up</text>
+  <path d="M290,40 V78 L276,84 L304,96 L276,108 L304,120 L276,132 L304,144 L290,150 V190" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="316" y="118">1 MΩ</text>
+  <circle cx="160" cy="40" r="4" fill="var(--sig)"/><circle cx="290" cy="40" r="4" fill="var(--sig)"/>
+  <circle cx="160" cy="190" r="4" fill="var(--ink)"/><circle cx="290" cy="190" r="4" fill="var(--ink)"/>
+</svg>
