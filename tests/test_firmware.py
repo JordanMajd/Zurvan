@@ -67,6 +67,7 @@ def test_info(board):
     fields = info(board)
     assert "firmware" in fields
     assert "threshold" in fields
+    assert fields.get("submit_led") == "GP14"
 
 
 def test_stray_submit_and_stop_bytes_are_ignored(board):

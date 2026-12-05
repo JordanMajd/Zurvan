@@ -101,7 +101,11 @@ headset lens detects the flash. All times come from the Pico's microsecond timer
 |---|---|---|
 | GP26 (ADC0) | 31 | Light sensor output |
 | GP15 | 20 | Self-test LED (optional) |
+| GP14 | 19 | Submit LED (optional). Lights when the `S` byte arrives, for timing with a camera. |
 | GP25 | — | Onboard LED. Lights during each trial. |
+
+Wire each external LED in series with a 330 Ω resistor from its pin to a GND pin, for example
+physical pin 18.
 
 For wiring diagrams and test results for an LED used as the light sensor, see
 [LED light sensor](docs/led-sensor.md).
@@ -122,7 +126,8 @@ Connect to the Pico's COM port with any serial terminal. Send one command per li
 | `p` | Reply with the Pico's time in microseconds, for measuring serial latency. |
 
 During a trial, a program on the PC sends the single byte `S`, with no line ending, after it
-submits the flash frame. The Pico timestamps the byte when its USB transfer arrives.
+submits the flash frame. The Pico timestamps the byte when its USB transfer arrives, and turns
+on the submit LED at the same moment.
 
 ### Trial sequence
 
@@ -132,8 +137,8 @@ Each trial in `r N` follows these steps:
 1. Wait until the sensor stays below the threshold for 20 ms. If the sensor isn't dark within
    1 second, stop the run with an error.
 1. Press F13. Wait up to 300 ms for the sensor to detect the flash, and up to 50 ms after the
-   flash for the `S` byte.
-1. Release F13 and print the trial row.
+   flash for the `S` byte. When the first `S` of the trial arrives, turn on the submit LED.
+1. Release F13, turn off the submit LED, and print the trial row.
 
 Key presses are therefore at least 420 ms apart. The exact spacing depends on how long each flash
 and trial take.

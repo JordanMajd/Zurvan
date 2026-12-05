@@ -5,7 +5,9 @@
 // The board appears to the PC as a USB keyboard and a USB serial port. In a timed trial it
 // presses a key, waits for the test app to report that it submitted the flash frame (the `S`
 // byte on the serial port), and waits for the light sensor on the headset lens to see the flash.
-// All three times come from the board's microsecond timer.
+// All three times come from the board's microsecond timer. It also lights the submit LED the moment
+// the `S` byte arrives, so a camera filming the lens and that LED can time the flash instead of a
+// sensor.
 //
 // Serial protocol: one command per line, a letter followed by an optional number. Send `?` for
 // the list. Output lines are comma-separated. Trial rows start with the trial number; every other
@@ -15,17 +17,19 @@
 #include <Adafruit_TinyUSB.h>
 #include <Arduino.h>
 #include <hardware/adc.h>
+#include <hardware/gpio.h>
 #include <hardware/sync.h>
 #include <hardware/timer.h>
 
 namespace {
 
-constexpr char kFirmwareVersion[] = "0.1.0";
+constexpr char kFirmwareVersion[] = "0.2.0";
 
 // Pins.
 constexpr uint kSensorPin = 26;       // ADC0, physical pin 31.
 constexpr uint kSensorAdcInput = 0;
 constexpr uint kSelfTestLedPin = 15;  // Physical pin 20. External LED facing the sensor.
+constexpr uint kSubmitLedPin = 14;    // Physical pin 19. External LED beside the lens, for a camera.
 constexpr uint kIndicatorLedPin = LED_BUILTIN;
 
 // Protocol.
@@ -99,7 +103,7 @@ void printInfo() {
   Serial.print(kFirmwareVersion);
   Serial.print(",threshold=");
   Serial.print(threshold);
-  Serial.println(",key=F13,sensor=GP26,selftest_led=GP15");
+  Serial.println(",key=F13,sensor=GP26,selftest_led=GP15,submit_led=GP14");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -161,6 +165,12 @@ void armSubmit() {
 }
 
 void disarmSubmit() { submit_armed = false; }
+
+// Disarms first, so that a late submit byte can't turn the LED back on.
+void submitLedOff() {
+  disarmSubmit();
+  gpio_put(kSubmitLedPin, false);
+}
 
 // Sends buffered output to the PC. TinyUSB holds back partial packets until a flush, and the
 // core flushes only between calls to loop(). Call this outside timed sections only.
@@ -341,7 +351,7 @@ void runTrials(long count) {
     armSubmit();
     digitalWrite(kIndicatorLedPin, HIGH);
     if (!sendKey(true, &press_us)) {
-      disarmSubmit();
+      submitLedOff();
       digitalWrite(kIndicatorLedPin, LOW);
       Serial.println("error,The key press didn't send. Check the USB connection.");
       return;
@@ -356,9 +366,8 @@ void runTrials(long count) {
       if (detect_us != 0 && (submit_us != 0 || now - detect_us >= kSubmitGraceUs)) break;
       if (now - press_us >= kTrialTimeoutUs) break;
     }
-    disarmSubmit();
-
     const bool released = releaseKey();
+    submitLedOff();
     digitalWrite(kIndicatorLedPin, LOW);
     if (!released) {
       printKeyStuckError();
@@ -483,6 +492,7 @@ extern "C" void tud_cdc_rx_cb(uint8_t itf) {
       const uint8_t c = chunk[i];
       if (c == kSubmitByte) {
         if (submit_armed && !submit_seen) {
+          gpio_put(kSubmitLedPin, true);
           submit_arrival_us = now;
           submit_seen = true;
         }
@@ -517,6 +527,9 @@ void setup() {
   digitalWrite(kIndicatorLedPin, LOW);
   pinMode(kSelfTestLedPin, OUTPUT);
   digitalWrite(kSelfTestLedPin, LOW);
+  gpio_init(kSubmitLedPin);
+  gpio_set_dir(kSubmitLedPin, GPIO_OUT);
+  gpio_put(kSubmitLedPin, false);
 
   adc_init();
   adc_gpio_init(kSensorPin);
