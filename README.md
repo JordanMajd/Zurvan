@@ -122,7 +122,7 @@ Connect to the Pico's COM port with any serial terminal. Send one command per li
 | `k` | Calibrate. Measures the dark level for 1 second, presses F13, and measures the flash. Sets the threshold halfway between the dark peak and the flash peak. If the flash is less than 20 counts above the dark peak, reports an error and keeps the previous threshold. |
 | `h N` | Set the detection threshold to `N` ADC counts, from 1 to 4095. |
 | `t N` | Run `N` self-tests. The Pico flashes the LED on GP15 into the sensor and times its own detection. Stops with an error if the LED reading is less than 20 counts above dark. |
-| `r N` | Run `N` timed trials. Send `x` to stop after the current trial. |
+| `r N` | Run `N` timed trials. Send `x`, or close the serial port, to stop after the current trial. |
 | `p` | Reply with the Pico's time in microseconds, for measuring serial latency. |
 
 During a trial, a program on the PC sends the single byte `S`, with no line ending, after it
@@ -259,7 +259,9 @@ submit LED can then time each flash from submit to the lens.
 
 The program keeps the headset in one OpenXR session until you quit. It shows dark gray, and white
 for 100 ms on each flash. It doesn't use a light sensor yet: it sets the board's threshold to
-4095, so every trial runs its full 300 ms.
+4095, so every trial runs its full 300 ms. When you quit, it restores the previous threshold. If
+the board wasn't calibrated, the threshold stays at 4095, so calibrate with `k` before you use a
+light sensor.
 
 1. Connect the headset to the PC through Virtual Desktop or Meta Link. The program uses the
    active OpenXR runtime.
@@ -289,6 +291,10 @@ Each flash is recorded with the number of the trial in progress, and joined to t
 A trial without a flash has empty flash columns. After each run, the program prints the number of
 trials, how many had no flash and no `S`, and the display's frame rate from the runtime's predicted
 display times.
+
+If you press `q` or <kbd>Ctrl</kbd>+<kbd>C</kbd> during a run, or the program stops with an
+error, it stops the board after the current trial and saves the trials that finished. If two runs
+of a setup end in the same second, the second file gets `_2` added to its name.
 
 ### Test the firmware
 

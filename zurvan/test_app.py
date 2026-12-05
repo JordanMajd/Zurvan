@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import serial
 
-from zurvan.board import DEFAULT_PORT, BoardNotFound, TrialRun, command, open_board
+from zurvan.board import DEFAULT_PORT, BoardNotFound, TrialRun, command, info, open_board
 from zurvan.console import read_keys
 from zurvan.headset import Headset, HeadsetUnavailable
 from zurvan.runs import RUNS_DIR, new_run_path, write_rows
@@ -80,6 +80,7 @@ class Run:
         self._last_display_time = predicted_display_time
 
     def stop(self) -> None:
+        """Stops the board's run, if it's still going, and waits for the current trial to end."""
         self.trials.__exit__(None, None, None)
 
     def frame_rate(self) -> float | None:
@@ -138,11 +139,16 @@ def run(args: argparse.Namespace) -> None:
             if key == "q" and not quitting:
                 quitting = True
                 print("Quitting...")
+                # Stop the board now, and keep drawing while the session ends. The run is saved
+                # once the loop finishes.
+                if current is not None:
+                    current.trials.request_stop()
                 headset.request_exit()
             else:
                 keys.append(key)
 
     with open_board(args.port) as ser, Headset(on_poll) as headset:
+        original_threshold = info(ser).get("threshold")
         command(ser, f"h {NO_SENSOR_THRESHOLD}")
         current: Run | None = None
         frame = 0
@@ -163,52 +169,63 @@ def run(args: argparse.Namespace) -> None:
             if current is not None:
                 current.count_frame(frame_state.predicted_display_time)
 
-        print("Waiting for the headset. If nothing appears, cover its proximity sensor.")
-        started = False
-        for frame_state in headset.frames(after_submit):
-            frame += 1
-            now = time.monotonic()
+        try:
+            print("Waiting for the headset. If nothing appears, cover its proximity sensor.")
+            started = False
+            for frame_state in headset.frames(after_submit):
+                frame += 1
+                now = time.monotonic()
 
-            for key in keys if not quitting else []:
-                if current is not None:
-                    print("Trials are running. Press q to stop them and quit.")
-                elif key == "r":
-                    print(f"Running {args.trials} trials. Don't move the headset or the camera.")
-                    current = Run(ser, args.trials, args.setup)
-                else:
-                    print(KEYS_HELP)
-            keys.clear()
-
-            down = f13_down()
-            if down and not was_down:
-                flash_until = now + args.flash_ms / 1000
-                flash_pending = True
-            was_down = down
-            white = now < flash_until
-
-            if headset.fill(frame_state, WHITE if white else GRAY):
-                if not started:
-                    started = True
-                    print(f"Ready. Start the camera recording, then press r to run {args.trials} "
-                          "trials. Press q to quit.")
-                if white and flash_pending:
-                    send_on_submit = True
-                    flash_pending = False
-
-            if current is not None:
-                done = len(current.trials.trials)
-                if done // 10 > current.reported // 10:
-                    print(f"Trial {done} of {args.trials}")
-                current.reported = done
-                if current.trials.done.is_set() or quitting:
-                    current.stop()
-                    current.report(args.runs_dir)
-                    current = None
-                    if not quitting:
+                for key in keys if not quitting else []:
+                    if current is not None:
+                        print("Trials are running. Press q to stop them and quit.")
+                    elif key == "r":
+                        print(f"Running {args.trials} trials. Don't move the headset or the camera.")
+                        current = Run(ser, args.trials, args.setup)
+                    else:
                         print(KEYS_HELP)
-        if current is not None:
-            current.stop()
-            current.report(args.runs_dir)
+                keys.clear()
+
+                down = f13_down()
+                if down and not was_down:
+                    flash_until = now + args.flash_ms / 1000
+                    flash_pending = True
+                was_down = down
+                white = now < flash_until
+
+                if headset.fill(frame_state, WHITE if white else GRAY):
+                    if not started:
+                        started = True
+                        print(f"Ready. Start the camera recording, then press r to run {args.trials} "
+                              "trials. Press q to quit.")
+                    if white and flash_pending:
+                        send_on_submit = True
+                        flash_pending = False
+
+                # A finished run stops without waiting. A run cut short by q is stopped after the
+                # loop, because stopping it waits for the board and would stall the headset.
+                if current is not None:
+                    done = len(current.trials.trials)
+                    if done // 10 > current.reported // 10:
+                        print(f"Trial {done} of {args.trials}")
+                    current.reported = done
+                    if current.trials.done.is_set():
+                        current.stop()
+                        current.report(args.runs_dir)
+                        current = None
+                        if not quitting:
+                            print(KEYS_HELP)
+        finally:
+            # Also on Ctrl+C or an error: stop the board's run so it doesn't keep pressing F13,
+            # save what it collected, and put the threshold back.
+            if current is not None:
+                current.stop()
+                current.report(args.runs_dir)
+            if original_threshold and original_threshold != "0":
+                command(ser, f"h {original_threshold}")
+            else:
+                print(f"The board's threshold is now {NO_SENSOR_THRESHOLD}. Calibrate it before "
+                      "you use a light sensor.")
 
 
 def main() -> None:

@@ -212,9 +212,14 @@ class TrialRun(LineReader):
         self.start()
         return self
 
-    def __exit__(self, *exc) -> None:
+    def request_stop(self) -> None:
+        """Asks the board to stop after the current trial, without waiting."""
         if not self.done.is_set():
             self.ser.write(b"x")
+
+    def __exit__(self, *exc) -> None:
+        if not self.done.is_set():
+            self.request_stop()
             # The current trial takes at most about 1.3 s: the longest wait, the dark check, and
             # the trial timeout.
             self.done.wait(3)
