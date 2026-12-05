@@ -103,6 +103,9 @@ headset lens detects the flash. All times come from the Pico's microsecond timer
 | GP15 | 20 | Self-test LED (optional) |
 | GP25 | — | Onboard LED. Lights during each trial. |
 
+For wiring diagrams and test results for an LED used as the light sensor, see
+[LED light sensor](docs/led-sensor.md).
+
 ### Serial commands
 
 Connect to the Pico's COM port with any serial terminal. Send one command per line:
