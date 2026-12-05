@@ -142,6 +142,9 @@ class Headset:
             )
             if after_submit:
                 after_submit(frame_state)
+            # pyopenxr clears any GL error the runtime left after xrEndFrame, which some runtimes
+            # do. Clear it here too, so it isn't reported by a later GL call.
+            GL.glGetError()
 
     def request_exit(self) -> None:
         """Asks the runtime to end the session. `frames()` stops once it has."""
