@@ -126,9 +126,15 @@ class SensorStream:
         return [w for w in self.windows if start <= w.host_time < end]
 
     def _run(self) -> None:
+        # readline() returns part of a line when its timeout runs out first. Keep the part and
+        # parse only complete lines, so that a line cut inside a number isn't misread.
+        pending = b""
         while not self._stop.is_set():
-            raw = self.ser.readline()
-            window = parse_sensor_line(raw, time.monotonic()) if raw else None
+            pending += self.ser.readline()
+            if not pending.endswith(b"\n"):
+                continue
+            window = parse_sensor_line(pending, time.monotonic())
+            pending = b""
             if window:
                 self.windows.append(window)
 
